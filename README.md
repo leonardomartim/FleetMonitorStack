@@ -59,6 +59,15 @@ antes de iniciar ou atualizar a API. A conexão da aplicação deve usar um usu�
 sem privilégios de superusuário ou de bypass de RLS. Com Docker Compose, execute
 `docker compose run --rm migrator bun run db:migrate` após reconstruir a imagem.
 
+### Preparação para Vercel
+
+O arquivo `vercel.json` configura os serviços da API e do frontend no mesmo
+projeto, com a API em `/api`. Configure `DATABASE_URL` com uma conexão segura
+ao PostgreSQL usando uma role sem bypass de RLS e execute as migrações antes
+do deploy. Para o assistente funcionar, `OLLAMA_BASE_URL` deve apontar para
+um servidor Ollama acessível pela API na nuvem; o endereço local do Docker não
+fica acessível a partir da Vercel.
+
 ```bash
 cd api
 bun run test

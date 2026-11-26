@@ -6,6 +6,7 @@ process.env.DATABASE_URL =
 process.env.CORS_ORIGINS = "http://localhost:5173,https://fleetmonitor.test";
 
 const { default: app } = await import("./app");
+const { default: vercelApp } = await import("./vercel");
 
 describe("API", () => {
   test("read-only demo users cannot change fleet data", () => {
@@ -19,6 +20,18 @@ describe("API", () => {
     expect(response.status).toBe(200);
     expect(await response.json()).toEqual({ ok: true, service: "api" });
     expect(response.headers.get("X-Request-ID")).toBeString();
+  });
+
+  test("Vercel routes preserve the API prefix without exposing unprefixed routes", async () => {
+    const health = await vercelApp.fetch(new Request("http://localhost/api/health"));
+    expect(health.status).toBe(200);
+    expect(await health.json()).toEqual({ ok: true, service: "api" });
+
+    const protectedRoute = await vercelApp.fetch(new Request("http://localhost/api/vehicles"));
+    expect(protectedRoute.status).toBe(401);
+
+    const unprefixed = await vercelApp.fetch(new Request("http://localhost/health"));
+    expect(unprefixed.status).toBe(404);
   });
 
   test("allows credentialed PUT preflight from configured origins", async () => {
