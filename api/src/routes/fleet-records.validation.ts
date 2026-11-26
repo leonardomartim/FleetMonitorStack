@@ -1,6 +1,7 @@
 import {
   maintenanceRecordStatusEnum,
   maintenanceServiceTypeEnum,
+  preventiveMaintenanceServiceTypes,
   tireEventTypeEnum,
 } from "../db/schema";
 
@@ -52,9 +53,8 @@ export type OdometerReadingInput = {
 
 export type PreventiveMaintenancePlanInput = {
   vehicleId: number;
-  serviceType: "oil_change" | "brake_pads";
-  intervalKm: number;
-  lastServiceOdometerKm: number;
+  serviceType: (typeof preventiveMaintenanceServiceTypes)[number];
+  nextServiceAt: string;
 };
 
 export type VehicleServiceInput = {
@@ -63,7 +63,7 @@ export type VehicleServiceInput = {
   serviceType: (typeof maintenanceServiceTypeEnum.enumValues)[number];
   description: string | null;
   occurredAt: string;
-  odometerKm: number;
+  odometerKm: number | null;
 };
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -238,23 +238,19 @@ export function parsePreventiveMaintenancePlanInput(
   payload: unknown,
 ): ValidationResult<PreventiveMaintenancePlanInput> {
   if (!isRecord(payload)) return { error: "Os dados do lembrete são inválidos." };
-  const serviceType = payload.serviceType;
+  const serviceType = preventiveMaintenanceServiceTypes.find(
+    (item) => item === payload.serviceType,
+  );
   if (!isPositiveInteger(payload.vehicleId)) return { error: "Selecione um veículo válido." };
-  if (serviceType !== "oil_change" && serviceType !== "brake_pads") {
+  if (!serviceType) {
     return { error: "Selecione um item de manutenção preventiva válido." };
   }
-  if (!isPositiveInteger(payload.intervalKm) || payload.intervalKm > 1_000_000) {
-    return { error: "Informe um intervalo em quilômetros válido." };
-  }
-  if (!isNonNegativeInteger(payload.lastServiceOdometerKm) || payload.lastServiceOdometerKm > 2_147_483_647) {
-    return { error: "Informe a quilometragem válida do último serviço." };
-  }
+  if (!isIsoDate(payload.nextServiceAt)) return { error: "Informe uma data válida para a próxima revisão." };
   return {
     value: {
       vehicleId: payload.vehicleId,
       serviceType,
-      intervalKm: payload.intervalKm,
-      lastServiceOdometerKm: payload.lastServiceOdometerKm,
+      nextServiceAt: payload.nextServiceAt,
     },
   };
 }
@@ -276,8 +272,17 @@ export function parseVehicleServiceInput(
   if (!serviceType) return { error: "Selecione um tipo de serviço válido." };
   if (description === undefined) return { error: "A descrição do serviço é inválida." };
   if (!isIsoDate(payload.occurredAt)) return { error: "Informe uma data válida para o serviço." };
-  if (!isNonNegativeInteger(payload.odometerKm) || payload.odometerKm > 2_147_483_647) {
-    return { error: "Informe uma quilometragem válida." };
+  const odometerKm = serviceType === "washing" &&
+      (payload.odometerKm === undefined || payload.odometerKm === null || payload.odometerKm === "")
+    ? null
+    : payload.odometerKm;
+  if (
+    (odometerKm !== null && (!isNonNegativeInteger(odometerKm) || odometerKm > 2_147_483_647)) ||
+    (serviceType !== "washing" && odometerKm === null)
+  ) {
+    return { error: serviceType === "washing"
+      ? "Informe uma quilometragem válida."
+      : "Informe a quilometragem do serviço." };
   }
   return {
     value: {
@@ -286,7 +291,7 @@ export function parseVehicleServiceInput(
       serviceType,
       description,
       occurredAt: payload.occurredAt,
-      odometerKm: payload.odometerKm,
+      odometerKm,
     },
   };
 }

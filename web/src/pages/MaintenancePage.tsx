@@ -11,6 +11,7 @@ import {
   savePreventivePlan,
   saveVehicleService,
   type PreventiveMaintenanceData,
+  type PreventivePlanServiceType,
   type PreventiveServiceType,
 } from "../features/maintenance/api";
 import { FleetAppShell } from "../features/navigation/FleetAppShell";
@@ -19,14 +20,27 @@ import { FleetRecords, type MaintenanceTab } from "../features/fleet-records/Fle
 const serviceLabels: Record<PreventiveServiceType, string> = {
   oil_change: "Troca de óleo",
   brake_pads: "Pastilhas de freio",
+  air_filter: "Filtro de ar",
+  fuel_filter: "Filtro de combustível",
+  cooling_system: "Sistema de arrefecimento",
+  transmission_oil: "Óleo do câmbio",
+  general_inspection: "Revisão geral",
+  tire_rotation: "Rodízio de pneus",
   washing: "Lavagem",
   other: "Outro serviço",
 };
 
-function localDateValue() {
+function localDateValue(daysFromNow = 0) {
   const date = new Date();
+  date.setDate(date.getDate() + daysFromNow);
   date.setMinutes(date.getMinutes() - date.getTimezoneOffset());
   return date.toISOString().slice(0, 10);
+}
+
+function daysUntil(date: string) {
+  const today = Date.parse(`${localDateValue()}T00:00:00Z`);
+  const dueDate = Date.parse(`${date}T00:00:00Z`);
+  return Math.round((dueDate - today) / (24 * 60 * 60 * 1000));
 }
 
 function formatKm(value: number | null) {
@@ -37,7 +51,7 @@ const fieldClass =
   "mt-1 w-full rounded-lg border border-[#dce3da] bg-white px-3 py-2.5 text-sm text-[#17221c] dark:border-fleet-border dark:bg-fleet-base dark:text-[#eff4ef]";
 
 const tabs: { id: MaintenanceTab; label: string; description: string }[] = [
-  { id: "preventive", label: "Preventiva", description: "Quilometragem e lembretes" },
+  { id: "preventive", label: "Preventiva", description: "Revisões e lembretes por data" },
   { id: "fuel", label: "Abastecimentos", description: "Consumo e histórico" },
   { id: "maintenance", label: "Ocorrências", description: "Serviços e prazos" },
   { id: "tires", label: "Pneus", description: "Desgaste e histórico" },
@@ -60,9 +74,8 @@ export function MaintenancePage() {
   const [readingDate, setReadingDate] = useState(localDateValue);
 
   const [planVehicleId, setPlanVehicleId] = useState("");
-  const [planType, setPlanType] = useState<"oil_change" | "brake_pads">("oil_change");
-  const [planIntervalKm, setPlanIntervalKm] = useState("");
-  const [planLastServiceKm, setPlanLastServiceKm] = useState("");
+  const [planType, setPlanType] = useState<PreventivePlanServiceType>("oil_change");
+  const [planNextServiceAt, setPlanNextServiceAt] = useState(() => localDateValue(30));
 
   const [serviceVehicleId, setServiceVehicleId] = useState("");
   const [serviceDriverId, setServiceDriverId] = useState("");
@@ -110,9 +123,6 @@ export function MaintenancePage() {
     };
   }, [refreshKey]);
 
-  const selectedPlanVehicle = data?.vehicles.find(
-    (vehicle) => vehicle.id === Number(planVehicleId),
-  );
   const existingPlan = data?.plans.find(
     (plan) =>
       plan.vehicleId === Number(planVehicleId) &&
@@ -120,30 +130,24 @@ export function MaintenancePage() {
   );
 
   useEffect(() => {
-    setPlanIntervalKm(existingPlan ? String(existingPlan.intervalKm) : "");
-    setPlanLastServiceKm(
-      existingPlan
-        ? String(existingPlan.lastServiceOdometerKm)
-        : String(selectedPlanVehicle?.currentOdometerKm ?? ""),
-    );
-  }, [existingPlan, selectedPlanVehicle]);
+    setPlanNextServiceAt(existingPlan?.nextServiceAt ?? localDateValue(30));
+  }, [existingPlan]);
 
   const duePlans = useMemo(() => {
     if (!data) return [];
     return data.plans.map((plan) => {
       const vehicle = data.vehicles.find((item) => item.id === plan.vehicleId);
-      const nextDueKm = plan.lastServiceOdometerKm + plan.intervalKm;
-      const currentKm = vehicle?.currentOdometerKm ?? null;
+      const daysRemaining = daysUntil(plan.nextServiceAt);
       return {
         ...plan,
-        nextDueKm,
-        currentKm,
-        remainingKm: currentKm === null ? null : nextDueKm - currentKm,
+        vehicleMake: vehicle?.make ?? "",
+        vehicleModel: vehicle?.model ?? "",
+        daysRemaining,
       };
     });
   }, [data]);
 
-  const lateCount = duePlans.filter((plan) => plan.remainingKm !== null && plan.remainingKm <= 0).length;
+  const lateCount = duePlans.filter((plan) => plan.daysRemaining < 0).length;
 
   function handleTabKeyDown(event: KeyboardEvent<HTMLDivElement>) {
     const buttons = Array.from(event.currentTarget.querySelectorAll<HTMLButtonElement>('[role="tab"]'));
@@ -194,8 +198,7 @@ export function MaintenancePage() {
       await savePreventivePlan({
         vehicleId: Number(planVehicleId),
         serviceType: planType,
-        intervalKm: Number(planIntervalKm),
-        lastServiceOdometerKm: Number(planLastServiceKm),
+        nextServiceAt: planNextServiceAt,
       });
       setNotice(`Lembrete de ${serviceLabels[planType].toLocaleLowerCase("pt-BR")} salvo.`);
       refresh();
@@ -218,7 +221,7 @@ export function MaintenancePage() {
         serviceType,
         description: serviceDescription.trim() || null,
         occurredAt: serviceDate,
-        odometerKm: Number(serviceOdometerKm),
+        odometerKm: serviceType === "washing" ? null : Number(serviceOdometerKm),
       });
       setNotice(`${serviceLabels[serviceType]} registrada.`);
       setServiceDescription("");
@@ -279,7 +282,7 @@ export function MaintenancePage() {
         <div className="mt-6 flex flex-wrap items-center justify-between gap-3">
           <div>
             <h2 className="text-xl font-semibold">Manutenção preventiva</h2>
-            <p className="mt-1 text-sm text-[#748078] dark:text-[#a7b2a9]">Registre quilometragem, acompanhe trocas e anote lavagens.</p>
+            <p className="mt-1 text-sm text-[#748078] dark:text-[#a7b2a9]">Acompanhe revisões por data, registre quilometragem e anote lavagens.</p>
           </div>
           <Button type="button" variant="outline" onClick={refresh} disabled={loading}>Atualizar</Button>
         </div>
@@ -319,33 +322,37 @@ export function MaintenancePage() {
               <section className="rounded-2xl border border-[#e5eae2] bg-white p-5 dark:border-fleet-border dark:bg-fleet-raised">
                 <h2 className="text-lg font-semibold">Próximas manutenções</h2>
                 <p className="mt-1 text-xs text-[#748078] dark:text-[#a7b2a9]">
-                  O alerta aparece quando o veículo alcança a quilometragem prevista.
+                  Os alertas consideram a data prevista para cada revisão, independentemente da quilometragem.
                 </p>
                 {duePlans.length === 0 ? (
                   <p className="mt-5 rounded-xl bg-[#f7f7f7] p-4 text-sm text-[#748078] dark:bg-fleet-surface dark:text-[#a7b2a9]">
-                    Nenhum lembrete cadastrado. Defina um intervalo para troca de óleo ou pastilhas de freio.
+                    Nenhum lembrete cadastrado. Configure a data da próxima revisão para os veículos da frota.
                   </p>
                 ) : (
                   <ul className="mt-4 max-h-80 overflow-y-auto divide-y divide-[#edf0eb] dark:divide-fleet-border" tabIndex={0} aria-label="Lembretes de manutenção">
                     {duePlans.map((plan) => {
-                      const overdue = plan.remainingKm !== null && plan.remainingKm <= 0;
+                      const overdue = plan.daysRemaining < 0;
                       return (
                         <li key={plan.id} className="flex flex-wrap items-center justify-between gap-3 py-4 first:pt-0 last:pb-0">
                           <div>
-                            <p className="font-medium">{plan.vehiclePlate} · {serviceLabels[plan.serviceType]}</p>
+                            <p className="font-medium">
+                              {plan.vehiclePlate} · {plan.vehicleMake} {plan.vehicleModel} · {serviceLabels[plan.serviceType]}
+                            </p>
                             <p className="mt-1 text-xs text-[#748078] dark:text-[#a7b2a9]">
-                              Atual: {formatKm(plan.currentKm)} · Próxima: {formatKm(plan.nextDueKm)}
+                              Próxima revisão: {new Date(`${plan.nextServiceAt}T00:00:00`).toLocaleDateString("pt-BR")}
                             </p>
                           </div>
-                          {plan.remainingKm === null ? (
-                            <span className="text-xs text-[#748078] dark:text-[#a7b2a9]">Registre a quilometragem</span>
-                          ) : overdue ? (
+                          {overdue ? (
                             <span className="rounded-full bg-[#fdf0ed] px-3 py-1 text-xs font-semibold text-[#9b3d30] dark:bg-[#3a211f] dark:text-[#ffb4ab]">
-                              Vencida há {formatKm(Math.abs(plan.remainingKm))}
+                              Vencida há {Math.abs(plan.daysRemaining)} {Math.abs(plan.daysRemaining) === 1 ? "dia" : "dias"}
+                            </span>
+                          ) : plan.daysRemaining === 0 ? (
+                            <span className="rounded-full bg-[#fdf8ea] px-3 py-1 text-xs font-semibold text-[#8a6a1e] dark:bg-[#2d2616] dark:text-[#f1cf75]">
+                              Revisão prevista para hoje
                             </span>
                           ) : (
                             <span className="rounded-full bg-[#eeeeee] px-3 py-1 text-xs font-medium text-[#526f37] dark:bg-fleet-highlight dark:text-[#c4f36b]">
-                              Faltam {formatKm(plan.remainingKm)}
+                              Faltam {plan.daysRemaining} {plan.daysRemaining === 1 ? "dia" : "dias"}
                             </span>
                           )}
                         </li>
@@ -435,9 +442,9 @@ export function MaintenancePage() {
                 </section>
 
                 <details className="rounded-2xl border border-[#e5eae2] bg-white p-5 dark:border-fleet-border dark:bg-fleet-raised">
-                  <summary className="cursor-pointer text-sm font-semibold">Configurar lembrete por km</summary>
+                  <summary className="cursor-pointer text-sm font-semibold">Configurar lembrete por data</summary>
                   <p className="mt-2 text-xs text-[#748078] dark:text-[#a7b2a9]">
-                    Informe o intervalo definido para cada veículo. O sistema não presume quilometragens de fábrica.
+                    Escolha o veículo, o item e a data prevista para a próxima revisão. O vencimento é contado em dias; após uma revisão, atualize a próxima data aqui.
                   </p>
                   {user?.readOnly ? (
                     <p className="mt-3 text-sm text-[#748078] dark:text-[#a7b2a9]">Perfil somente leitura.</p>
@@ -452,54 +459,42 @@ export function MaintenancePage() {
                           className={fieldClass}
                         >
                           {data.vehicles.map((vehicle) => (
-                            <option key={vehicle.id} value={vehicle.id}>{vehicle.plate}</option>
+                            <option key={vehicle.id} value={vehicle.id}>
+                              {vehicle.plate} · {vehicle.make} {vehicle.model}
+                            </option>
                           ))}
                         </NativeSelect>
                       </label>
                       <label className="block text-xs font-medium">
-                        Item
+                        Item da revisão
                         <NativeSelect
                           value={planType}
                           onChange={(event) => setPlanType(event.target.value as typeof planType)}
                           className={fieldClass}
                         >
-                          <option value="oil_change">Troca de óleo</option>
-                          <option value="brake_pads">Pastilhas de freio</option>
+                          {Object.entries(serviceLabels)
+                            .filter(([value]) => value !== "washing" && value !== "other")
+                            .map(([value, label]) => (
+                              <option key={value} value={value}>{label}</option>
+                            ))}
                         </NativeSelect>
                       </label>
-                      <div className="grid gap-3 sm:grid-cols-2">
-                        <label className="block text-xs font-medium">
-                          Intervalo (km)
-                          <Input
-                            required
-                            type="number"
-                            min={1}
-                            max={1_000_000}
-                            value={planIntervalKm}
-                            onChange={(event) => setPlanIntervalKm(event.target.value)}
-                            className={fieldClass}
-                          />
-                        </label>
-                        <label className="block text-xs font-medium">
-                          Último serviço (km)
-                          <Input
-                            required
-                            type="number"
-                            min={0}
-                            max={selectedPlanVehicle?.currentOdometerKm ?? undefined}
-                            value={planLastServiceKm}
-                            onChange={(event) => setPlanLastServiceKm(event.target.value)}
-                            className={fieldClass}
-                          />
-                        </label>
-                      </div>
+                      <label className="block text-xs font-medium">
+                        Data da próxima revisão
+                        <Input
+                          required
+                          type="date"
+                          value={planNextServiceAt}
+                          onChange={(event) => setPlanNextServiceAt(event.target.value)}
+                          className={fieldClass}
+                        />
+                      </label>
                       <Button
                         type="submit"
                         disabled={
                           saving !== null ||
                           data.vehicles.length === 0 ||
-                          selectedPlanVehicle?.currentOdometerKm === null ||
-                          selectedPlanVehicle === undefined
+                          !planVehicleId
                         }
                       >
                         {saving === "plan" ? "Salvando..." : existingPlan ? "Atualizar lembrete" : "Salvar lembrete"}
@@ -547,6 +542,11 @@ export function MaintenancePage() {
                           ))}
                         </NativeSelect>
                       </label>
+                      {serviceType === "washing" && (
+                        <p className="text-xs text-[#748078] dark:text-[#a7b2a9]">
+                          Lavagem é registrada por data; não é necessário informar quilometragem.
+                        </p>
+                      )}
                       <label className="block text-xs font-medium">
                         Motorista (opcional)
                         <NativeSelect
@@ -572,18 +572,20 @@ export function MaintenancePage() {
                           />
                         </label>
                       )}
-                      <div className="grid gap-3 sm:grid-cols-2">
-                        <label className="block text-xs font-medium">
-                          Quilometragem
-                          <Input
-                            required
-                            type="number"
-                            min={0}
-                            value={serviceOdometerKm}
-                            onChange={(event) => setServiceOdometerKm(event.target.value)}
-                            className={fieldClass}
-                          />
-                        </label>
+                      <div className={`grid gap-3 ${serviceType === "washing" ? "" : "sm:grid-cols-2"}`}>
+                        {serviceType !== "washing" && (
+                          <label className="block text-xs font-medium">
+                            Quilometragem
+                            <Input
+                              required
+                              type="number"
+                              min={0}
+                              value={serviceOdometerKm}
+                              onChange={(event) => setServiceOdometerKm(event.target.value)}
+                              className={fieldClass}
+                            />
+                          </label>
+                        )}
                         <label className="block text-xs font-medium">
                           Data
                           <Input
@@ -617,7 +619,11 @@ export function MaintenancePage() {
                       id: `service-${service.id}`,
                       date: service.occurredAt,
                       title: `${service.vehiclePlate} · ${serviceLabels[service.serviceType]}`,
-                      detail: `${formatKm(service.odometerKm)}${service.driverName ? ` · ${service.driverName}` : ""}${service.description ? ` · ${service.description}` : ""}`,
+                      detail: [
+                        service.odometerKm === null ? null : formatKm(service.odometerKm),
+                        service.driverName,
+                        service.description,
+                      ].filter(Boolean).join(" · "),
                     })),
                     ...data.readings.map((reading) => ({
                       id: `reading-${reading.id}`,

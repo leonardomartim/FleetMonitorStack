@@ -70,9 +70,19 @@ export const tireEventTypeEnum = pgEnum("tire_event_type", [
   "replacement",
 ]);
 
-export const maintenanceServiceTypeEnum = pgEnum("maintenance_service_type", [
+export const preventiveMaintenanceServiceTypes = [
   "oil_change",
   "brake_pads",
+  "air_filter",
+  "fuel_filter",
+  "cooling_system",
+  "transmission_oil",
+  "general_inspection",
+  "tire_rotation",
+] as const;
+
+export const maintenanceServiceTypeEnum = pgEnum("maintenance_service_type", [
+  ...preventiveMaintenanceServiceTypes,
   "washing",
   "other",
 ]);
@@ -300,8 +310,9 @@ export const preventiveMaintenancePlans = pgTable("planos_manutencao_km", {
   companyId: integer("company_id").notNull().references(() => companies.id),
   vehicleId: integer("vehicle_id").notNull(),
   serviceType: maintenanceServiceTypeEnum("service_type").notNull(),
-  intervalKm: integer("interval_km").notNull(),
-  lastServiceOdometerKm: integer("last_service_odometer_km").notNull(),
+  intervalKm: integer("interval_km"),
+  lastServiceOdometerKm: integer("last_service_odometer_km"),
+  nextServiceAt: date("next_service_at").notNull().default(sql`CURRENT_DATE`),
   active: boolean("active").notNull().default(true),
   createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
 }, (table) => [
@@ -325,7 +336,7 @@ export const vehicleServices = pgTable("servicos_frota", {
   serviceType: maintenanceServiceTypeEnum("service_type").notNull(),
   description: text("description"),
   occurredAt: date("occurred_at").notNull(),
-  odometerKm: integer("odometer_km").notNull(),
+  odometerKm: integer("odometer_km"),
   createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
 }, (table) => [
   index("vehicle_services_company_vehicle_date_idx").on(

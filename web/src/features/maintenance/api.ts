@@ -3,8 +3,16 @@ import { readApiError, redirectOnUnauthorized } from "../../lib/api";
 export type PreventiveServiceType =
   | "oil_change"
   | "brake_pads"
+  | "air_filter"
+  | "fuel_filter"
+  | "cooling_system"
+  | "transmission_oil"
+  | "general_inspection"
+  | "tire_rotation"
   | "washing"
   | "other";
+
+export type PreventivePlanServiceType = Exclude<PreventiveServiceType, "washing" | "other">;
 
 export type PreventiveMaintenanceVehicle = {
   id: number;
@@ -18,9 +26,8 @@ export type PreventiveMaintenancePlan = {
   id: number;
   vehicleId: number;
   vehiclePlate: string;
-  serviceType: "oil_change" | "brake_pads";
-  intervalKm: number;
-  lastServiceOdometerKm: number;
+  serviceType: PreventivePlanServiceType;
+  nextServiceAt: string;
 };
 
 export type VehicleService = {
@@ -31,7 +38,7 @@ export type VehicleService = {
   serviceType: PreventiveServiceType;
   description: string | null;
   occurredAt: string;
-  odometerKm: number;
+  odometerKm: number | null;
 };
 
 export type OdometerReading = {
@@ -60,9 +67,8 @@ export type OdometerReadingDraft = {
 
 export type PreventiveMaintenancePlanDraft = {
   vehicleId: number;
-  serviceType: "oil_change" | "brake_pads";
-  intervalKm: number;
-  lastServiceOdometerKm: number;
+  serviceType: PreventivePlanServiceType;
+  nextServiceAt: string;
 };
 
 export type VehicleServiceDraft = {
@@ -71,7 +77,7 @@ export type VehicleServiceDraft = {
   serviceType: PreventiveServiceType;
   description: string | null;
   occurredAt: string;
-  odometerKm: number;
+  odometerKm: number | null;
 };
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -85,8 +91,25 @@ function isNullableString(value: unknown): value is string | null {
 const serviceTypes: PreventiveServiceType[] = [
   "oil_change",
   "brake_pads",
+  "air_filter",
+  "fuel_filter",
+  "cooling_system",
+  "transmission_oil",
+  "general_inspection",
+  "tire_rotation",
   "washing",
   "other",
+];
+
+const planServiceTypes: PreventivePlanServiceType[] = [
+  "oil_change",
+  "brake_pads",
+  "air_filter",
+  "fuel_filter",
+  "cooling_system",
+  "transmission_oil",
+  "general_inspection",
+  "tire_rotation",
 ];
 
 function isVehicle(value: unknown): value is PreventiveMaintenanceVehicle {
@@ -103,9 +126,9 @@ function isPlan(value: unknown): value is PreventiveMaintenancePlan {
     typeof value.id === "number" &&
     typeof value.vehicleId === "number" &&
     typeof value.vehiclePlate === "string" &&
-    (value.serviceType === "oil_change" || value.serviceType === "brake_pads") &&
-    typeof value.intervalKm === "number" &&
-    typeof value.lastServiceOdometerKm === "number";
+    typeof value.serviceType === "string" &&
+    planServiceTypes.some((type) => type === value.serviceType) &&
+    typeof value.nextServiceAt === "string";
 }
 
 function isVehicleService(value: unknown): value is VehicleService {
@@ -118,7 +141,7 @@ function isVehicleService(value: unknown): value is VehicleService {
     serviceTypes.some((type) => type === value.serviceType) &&
     isNullableString(value.description) &&
     typeof value.occurredAt === "string" &&
-    typeof value.odometerKm === "number";
+    (typeof value.odometerKm === "number" || value.odometerKm === null);
 }
 
 function isOdometerReading(value: unknown): value is OdometerReading {

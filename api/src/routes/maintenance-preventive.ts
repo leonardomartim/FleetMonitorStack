@@ -49,12 +49,6 @@ routes.post("/plans", async (c) => {
   if (result.kind === "vehicle-not-found") {
     return c.json({ error: "O veículo selecionado não pertence à sua empresa." }, 400);
   }
-  if (result.kind === "odometer-not-found") {
-    return c.json({ error: "Registre a quilometragem atual antes de configurar um lembrete." }, 409);
-  }
-  if (result.kind === "service-odometer-ahead") {
-    return c.json({ error: "A quilometragem do último serviço não pode superar a quilometragem atual." }, 400);
-  }
   return c.json({ id: result.id }, 200);
 });
 
@@ -100,12 +94,6 @@ routes.post("/services", async (c) => {
   }
   if (result.kind === "driver-not-found") {
     return c.json({ error: "Selecione um motorista ativo da sua empresa." }, 400);
-  }
-  if (result.kind === "odometer-before-last-service") {
-    return c.json(
-      { error: "A quilometragem deste serviço não pode ser anterior ao último serviço registrado." },
-      409,
-    );
   }
   return c.json({ id: result.id }, 201);
 });

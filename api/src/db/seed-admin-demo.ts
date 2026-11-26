@@ -6,6 +6,8 @@ import {
   drivers,
   fuelRecords,
   maintenanceRecords,
+  preventiveMaintenancePlans,
+  preventiveMaintenanceServiceTypes,
   tireEvents,
   tires,
   vehicles,
@@ -76,6 +78,30 @@ const fleet: FleetPlan[] = [
   { plate: "RTU9J12", make: "Scania", model: "G 410", year: 2021, status: "waiting_part", kmpl: 3.4, baseOdometer: 127300 },
   { plate: "VWX0K34", make: "Mercedes-Benz", model: "Accelo 1016", year: 2022, status: "operational", kmpl: 7.4, baseOdometer: 66200 },
   { plate: "YZA1L56", make: "Iveco", model: "Daily 70C17", year: 2023, status: "waiting_service", kmpl: 8.1, baseOdometer: 42100 },
+];
+
+const preventivePlanExamples: {
+  plate: string;
+  serviceType: (typeof preventiveMaintenanceServiceTypes)[number];
+  dueInDays: number;
+}[] = [
+  { plate: "TRK1A01", serviceType: "oil_change", dueInDays: 12 },
+  { plate: "TRK1A01", serviceType: "general_inspection", dueInDays: 30 },
+  { plate: "TRK1A02", serviceType: "brake_pads", dueInDays: -4 },
+  { plate: "TRK1A02", serviceType: "air_filter", dueInDays: 25 },
+  { plate: "TRK1A03", serviceType: "oil_change", dueInDays: 3 },
+  { plate: "TRK1A04", serviceType: "cooling_system", dueInDays: 45 },
+  { plate: "DFM2B34", serviceType: "brake_pads", dueInDays: 0 },
+  { plate: "DFM2B34", serviceType: "transmission_oil", dueInDays: 60 },
+  { plate: "GHT4D56", serviceType: "oil_change", dueInDays: 18 },
+  { plate: "JKL5E67", serviceType: "tire_rotation", dueInDays: 7 },
+  { plate: "MNP6F78", serviceType: "fuel_filter", dueInDays: -9 },
+  { plate: "QRS7G89", serviceType: "general_inspection", dueInDays: 14 },
+  { plate: "FLE3C45", serviceType: "air_filter", dueInDays: 35 },
+  { plate: "PLT8H90", serviceType: "oil_change", dueInDays: 21 },
+  { plate: "RTU9J12", serviceType: "cooling_system", dueInDays: 10 },
+  { plate: "VWX0K34", serviceType: "brake_pads", dueInDays: 50 },
+  { plate: "YZA1L56", serviceType: "transmission_oil", dueInDays: -2 },
 ];
 
 const routes = [
@@ -236,6 +262,22 @@ try {
     if (activeDrivers.length === 0) {
       throw new Error("The admin company needs at least one active driver; run db:seed:drivers first");
     }
+
+    await transaction
+      .delete(preventiveMaintenancePlans)
+      .where(eq(preventiveMaintenancePlans.companyId, scopedCompanyId));
+    await transaction.insert(preventiveMaintenancePlans).values(
+      preventivePlanExamples.map((plan) => {
+        const vehicleId = vehicleIds.get(plan.plate);
+        if (vehicleId === undefined) throw new Error(`Unknown demo vehicle ${plan.plate}`);
+        return {
+          companyId: scopedCompanyId,
+          vehicleId,
+          serviceType: plan.serviceType,
+          nextServiceAt: dateDaysFromNow(plan.dueInDays),
+        };
+      }),
+    );
 
     await transaction.delete(tireEvents).where(eq(tireEvents.companyId, scopedCompanyId));
     await transaction.delete(tires).where(eq(tires.companyId, scopedCompanyId));
@@ -429,6 +471,7 @@ try {
 
     return {
       vehicles: fleet.length,
+      preventivePlans: preventivePlanExamples.length,
       fuelRecords: fuelRows.length,
       maintenanceRecords: maintenancePlans.length,
       tires: tireCount,

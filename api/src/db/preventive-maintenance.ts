@@ -73,8 +73,7 @@ export async function listPreventiveMaintenance(companyId: number) {
           vehicleId: preventiveMaintenancePlans.vehicleId,
           vehiclePlate: vehicles.plate,
           serviceType: preventiveMaintenancePlans.serviceType,
-          intervalKm: preventiveMaintenancePlans.intervalKm,
-          lastServiceOdometerKm: preventiveMaintenancePlans.lastServiceOdometerKm,
+          nextServiceAt: preventiveMaintenancePlans.nextServiceAt,
         })
         .from(preventiveMaintenancePlans)
         .innerJoin(
@@ -169,16 +168,6 @@ export async function savePreventiveMaintenancePlan(
       .limit(1);
     if (!vehicle) return { kind: "vehicle-not-found" as const };
 
-    const currentOdometerKm = await getCurrentOdometerKm(
-      transaction,
-      companyId,
-      input.vehicleId,
-    );
-    if (currentOdometerKm === null) return { kind: "odometer-not-found" as const };
-    if (input.lastServiceOdometerKm > currentOdometerKm) {
-      return { kind: "service-odometer-ahead" as const };
-    }
-
     const [plan] = await transaction
       .insert(preventiveMaintenancePlans)
       .values({ ...input, companyId })
@@ -189,8 +178,7 @@ export async function savePreventiveMaintenancePlan(
           preventiveMaintenancePlans.serviceType,
         ],
         set: {
-          intervalKm: input.intervalKm,
-          lastServiceOdometerKm: input.lastServiceOdometerKm,
+          nextServiceAt: input.nextServiceAt,
           active: true,
         },
       })
@@ -277,44 +265,12 @@ export async function createVehicleService(
       if (!driver) return { kind: "driver-not-found" as const };
     }
 
-    if (
-      input.serviceType === "oil_change" ||
-      input.serviceType === "brake_pads"
-    ) {
-      const [plan] = await transaction
-        .select({ lastServiceOdometerKm: preventiveMaintenancePlans.lastServiceOdometerKm })
-        .from(preventiveMaintenancePlans)
-        .where(and(
-          eq(preventiveMaintenancePlans.companyId, companyId),
-          eq(preventiveMaintenancePlans.vehicleId, input.vehicleId),
-          eq(preventiveMaintenancePlans.serviceType, input.serviceType),
-        ))
-        .for("update")
-        .limit(1);
-      if (plan && input.odometerKm < plan.lastServiceOdometerKm) {
-        return { kind: "odometer-before-last-service" as const };
-      }
-    }
-
     const [service] = await transaction
       .insert(vehicleServices)
       .values({ ...input, companyId })
       .returning({ id: vehicleServices.id });
     if (!service) throw new Error("Vehicle service insert returned no row");
 
-    if (
-      input.serviceType === "oil_change" ||
-      input.serviceType === "brake_pads"
-    ) {
-      await transaction
-        .update(preventiveMaintenancePlans)
-        .set({ lastServiceOdometerKm: input.odometerKm })
-        .where(and(
-          eq(preventiveMaintenancePlans.companyId, companyId),
-          eq(preventiveMaintenancePlans.vehicleId, input.vehicleId),
-          eq(preventiveMaintenancePlans.serviceType, input.serviceType),
-        ));
-    }
     return { kind: "saved" as const, id: service.id };
   });
 }

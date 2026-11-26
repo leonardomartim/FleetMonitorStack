@@ -111,7 +111,7 @@ describe("parseTireInput and parseTireEventInput", () => {
 });
 
 describe("preventive maintenance inputs", () => {
-  test("accepts mileage readings, configured intervals and washing records", () => {
+  test("accepts mileage readings, date-based reminders and washing records without mileage", () => {
     expect(parseOdometerReadingInput({
       vehicleId: 1,
       driverId: 2,
@@ -120,19 +120,30 @@ describe("preventive maintenance inputs", () => {
     })).toHaveProperty("value");
     expect(parsePreventiveMaintenancePlanInput({
       vehicleId: 1,
-      serviceType: "oil_change",
-      intervalKm: 10_000,
-      lastServiceOdometerKm: 110_000,
+      serviceType: "cooling_system",
+      nextServiceAt: "2026-12-08",
     })).toHaveProperty("value");
     expect(parseVehicleServiceInput({
       vehicleId: 1,
       driverId: 2,
       serviceType: "washing",
       occurredAt: "2026-11-08",
-      odometerKm: 120_000,
     })).toMatchObject({
       value: {
         serviceType: "washing",
+        description: null,
+        odometerKm: null,
+      },
+    });
+    expect(parseVehicleServiceInput({
+      vehicleId: 1,
+      driverId: 2,
+      serviceType: "air_filter",
+      occurredAt: "2026-11-08",
+      odometerKm: 120_000,
+    })).toMatchObject({
+      value: {
+        serviceType: "air_filter",
         description: null,
       },
     });
@@ -148,8 +159,7 @@ describe("preventive maintenance inputs", () => {
     expect(parsePreventiveMaintenancePlanInput({
       vehicleId: 1,
       serviceType: "washing",
-      intervalKm: 0,
-      lastServiceOdometerKm: 0,
+      nextServiceAt: "2026-02-30",
     })).toHaveProperty("error");
     expect(parseVehicleServiceInput({
       vehicleId: 1,
@@ -157,6 +167,12 @@ describe("preventive maintenance inputs", () => {
       serviceType: "unknown",
       occurredAt: "2026-11-08",
       odometerKm: 120_000,
+    })).toHaveProperty("error");
+    expect(parseVehicleServiceInput({
+      vehicleId: 1,
+      driverId: 2,
+      serviceType: "oil_change",
+      occurredAt: "2026-11-08",
     })).toHaveProperty("error");
   });
 });

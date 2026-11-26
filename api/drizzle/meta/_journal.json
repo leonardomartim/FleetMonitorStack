@@ -71,6 +71,13 @@
       "when": 1794876943308,
       "tag": "0009_organic_proteus",
       "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "7",
+      "when": 1795647576512,
+      "tag": "0010_preventive_maintenance_dates",
+      "breakpoints": true
     }
   ]
 }
