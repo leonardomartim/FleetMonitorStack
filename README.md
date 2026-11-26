@@ -64,7 +64,11 @@ sem privilégios de superusuário ou de bypass de RLS. Com Docker Compose, execu
 O arquivo `vercel.json` configura os serviços da API e do frontend no mesmo
 projeto, com a API em `/api`. Configure `DATABASE_URL` com uma conexão segura
 ao PostgreSQL usando uma role sem bypass de RLS e execute as migrações antes
-do deploy. Para o assistente funcionar, `OLLAMA_BASE_URL` deve apontar para
+do deploy. Para o pooler transacional do Supabase, defina `DATABASE_PREPARE=false`,
+`DATABASE_POOL_MAX=1` e `DATABASE_SSL_CA` com o conteúdo PEM do certificado
+disponível em Database Settings > SSL configuration. A conexão valida tanto a
+CA quanto o hostname. Use o pooler de sessão para executar migrações e
+provisionar a role. Para o assistente funcionar, `OLLAMA_BASE_URL` deve apontar para
 um servidor Ollama acessível pela API na nuvem; o endereço local do Docker não
 fica acessível a partir da Vercel.
 

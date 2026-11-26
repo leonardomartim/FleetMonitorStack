@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { canWriteToFleet } from "./middleware/auth";
+import { databaseConnectionOptions } from "./db/connection-options";
 
 process.env.DATABASE_URL =
   "postgres://fleetmonitor:fleetmonitor@localhost:5432/fleetmonitor_test";
@@ -9,6 +10,18 @@ const { default: app } = await import("./app");
 const { default: vercelApp } = await import("./vercel");
 
 describe("API", () => {
+  test("configures verified TLS and disables prepared statements for the pooler", () => {
+    expect(databaseConnectionOptions({
+      DATABASE_SSL_CA: "test certificate",
+      DATABASE_PREPARE: "false",
+    })).toEqual({
+      ssl: { ca: "test certificate", rejectUnauthorized: true },
+      prepare: false,
+    });
+    expect(() => databaseConnectionOptions({ DATABASE_PREPARE: "no" })).toThrow();
+    expect(() => databaseConnectionOptions({ DATABASE_SSL_CA: " " })).toThrow();
+  });
+
   test("read-only demo users cannot change fleet data", () => {
     expect(canWriteToFleet({ readOnly: true })).toBe(false);
     expect(canWriteToFleet({ readOnly: false })).toBe(true);

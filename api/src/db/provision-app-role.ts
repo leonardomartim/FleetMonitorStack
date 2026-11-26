@@ -1,4 +1,5 @@
 import postgres from "postgres";
+import { databaseConnectionOptions } from "./connection-options";
 
 const databaseUrl =
   process.env.MIGRATION_DATABASE_URL ?? process.env.DATABASE_URL;
@@ -22,7 +23,7 @@ if (!/^[a-zA-Z_][a-zA-Z0-9_]*$/.test(databaseName)) {
 
 const quoteIdentifier = (value: string) => `"${value.replaceAll('"', '""')}"`;
 const quoteLiteral = (value: string) => `'${value.replaceAll("'", "''")}'`;
-const client = postgres(databaseUrl, { max: 1 });
+const client = postgres(databaseUrl, { ...databaseConnectionOptions(), max: 1 });
 
 try {
   const [adminRole] = await client`
