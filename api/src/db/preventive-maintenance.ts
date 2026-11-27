@@ -134,15 +134,24 @@ export async function listPreventiveMaintenance(companyId: number) {
         .orderBy(desc(odometerReadings.occurredAt), desc(odometerReadings.id))
         .limit(50),
     ]);
-    const odometers = await Promise.all(
-      companyVehicles.map(async (vehicle) => ({
-        vehicleId: vehicle.id,
-        odometerKm: await getCurrentOdometerKm(transaction, companyId, vehicle.id),
-      })),
-    );
-    const currentOdometers = new Map(
-      odometers.map(({ vehicleId, odometerKm }) => [vehicleId, odometerKm]),
-    );
+    const odometerGroups = await Promise.all([
+      transaction.select({ vehicleId: odometerReadings.vehicleId, odometerKm: max(odometerReadings.odometerKm) })
+        .from(odometerReadings).where(eq(odometerReadings.companyId, companyId)).groupBy(odometerReadings.vehicleId),
+      transaction.select({ vehicleId: fuelRecords.vehicleId, odometerKm: max(fuelRecords.odometerKm) })
+        .from(fuelRecords).where(eq(fuelRecords.companyId, companyId)).groupBy(fuelRecords.vehicleId),
+      transaction.select({ vehicleId: tireEvents.vehicleId, odometerKm: max(tireEvents.odometerKm) })
+        .from(tireEvents).where(eq(tireEvents.companyId, companyId)).groupBy(tireEvents.vehicleId),
+      transaction.select({ vehicleId: vehicleServices.vehicleId, odometerKm: max(vehicleServices.odometerKm) })
+        .from(vehicleServices).where(eq(vehicleServices.companyId, companyId)).groupBy(vehicleServices.vehicleId),
+    ]);
+    const currentOdometers = new Map<number, number>();
+    for (const group of odometerGroups) {
+      for (const { vehicleId, odometerKm } of group) {
+        if (odometerKm !== null) {
+          currentOdometers.set(vehicleId, Math.max(currentOdometers.get(vehicleId) ?? odometerKm, odometerKm));
+        }
+      }
+    }
     return {
       vehicles: companyVehicles.map((vehicle) => ({
         ...vehicle,

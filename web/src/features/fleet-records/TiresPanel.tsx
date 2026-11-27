@@ -76,7 +76,7 @@ function TireSummary({ summary }: { summary: TireFleetSummary }) {
     <div className="lg:col-span-2">
       <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
         {cards.map((card) => (
-          <div key={card.label} className="rounded-xl bg-[#f7f7f7] p-4 dark:bg-[#20271f]">
+          <div key={card.label} className="rounded-xl bg-[#f5f5f5] p-4 dark:bg-[#242424]">
             <p className="text-xs text-[#748078] dark:text-[#a7b2a9]">{card.label}</p>
             <p className="mt-1 text-2xl font-semibold">{card.value}</p>
           </div>

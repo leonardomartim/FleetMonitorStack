@@ -43,8 +43,17 @@ export function FleetRecords({
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [refreshKey, setRefreshKey] = useState(0);
+  const [visitedTabs, setVisitedTabs] = useState<MaintenanceTab[]>([]);
+  const hasVisitedRecords = visitedTabs.length > 0;
 
   useEffect(() => {
+    if (activeTab !== "preventive") {
+      setVisitedTabs((visited) => visited.includes(activeTab) ? visited : [...visited, activeTab]);
+    }
+  }, [activeTab]);
+
+  useEffect(() => {
+    if (!hasVisitedRecords) return;
     let active = true;
     async function load() {
       setLoading(true);
@@ -70,7 +79,7 @@ export function FleetRecords({
     return () => {
       active = false;
     };
-  }, []);
+  }, [hasVisitedRecords]);
 
   function refresh() {
     setRefreshKey((current) => current + 1);
@@ -105,7 +114,7 @@ export function FleetRecords({
               tabIndex={0}
               hidden={activeTab !== tab.id}
             >
-              {tab.id === "fuel" && (
+              {tab.id === "fuel" && visitedTabs.includes(tab.id) && (
                 <FuelRecordsPanel
                   vehicles={vehicles}
                   drivers={drivers}
@@ -114,7 +123,7 @@ export function FleetRecords({
                   refreshKey={refreshKey}
                 />
               )}
-              {tab.id === "maintenance" && (
+              {tab.id === "maintenance" && visitedTabs.includes(tab.id) && (
                 <MaintenanceRecordsPanel
                   vehicles={vehicles}
                   readOnly={readOnly}
@@ -122,7 +131,7 @@ export function FleetRecords({
                   refreshKey={refreshKey}
                 />
               )}
-              {tab.id === "tires" && (
+              {tab.id === "tires" && visitedTabs.includes(tab.id) && (
                 <TiresPanel
                   vehicles={vehicles}
                   readOnly={readOnly}
